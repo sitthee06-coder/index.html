@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ตารางติดตามสินค้าค้างรับ</title>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
+
+<style>
+body{font-family:Tahoma,Arial,sans-serif;background:#eef6f8;margin:0;padding:16px;color:#00152a}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+h1,h2{margin:0 0 10px}.small{font-size:12px;color:#475569;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+input,select,button{padding:9px;border-radius:8px;border:1px solid #94a3b8;width:100%;box-sizing:border-box;font-family:inherit}
+button{background:#0f766e;color:white;font-weight:bold;cursor:pointer}
+button:hover{opacity:.9}.gray{background:#64748b}.redbtn{background:#dc2626}.blue{background:#0f766e}.orange{background:#d97706}.green{background:#16a34a}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.sumBox{background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px}.sumVal{font-size:26px;font-weight:900;margin-top:4px}
+.tableWrap{overflow:auto;border:1px solid #0284c7;border-radius:8px;background:white}
+table{border-collapse:collapse;width:100%;min-width:1100px;font-size:13px}
+th{background:#0f766e;color:white;border:1px solid #38bdf8;padding:8px;text-align:center;vertical-align:middle;white-space:nowrap}
+td{border:1px solid #38bdf8;padding:8px;vertical-align:middle;background:#d7f1fb}
+tbody tr:nth-child(even) td{background:#fff}.num{text-align:right}.center{text-align:center}.bold{font-weight:bold}
+.net{background:#c6f6d5!important;color:#008000;font-weight:bold}
+.status-ok{background:#16a34a!important;color:white!important;font-weight:900;text-align:center}
+.status-near{background:#facc15!important;color:#713f12!important;font-weight:900;text-align:center}
+.status-over{background:#b91c1c!important;color:white!important;font-weight:900;text-align:center}
+.status-wait{background:#2563eb!important;color:white!important;font-weight:900;text-align:center}
+.groupRow td{background:#0f172a!important;color:white!important;font-weight:bold;font-size:14px}
+.iconBtn{padding:6px 8px;margin:1px;border-radius:6px;width:auto}
+.notice{background:#ecfeff;border:1px solid #67e8f9;color:#155e75;border-radius:12px;padding:10px;line-height:1.6}
+.warn{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:12px;padding:10px;line-height:1.6}
+.hidden{display:none}
+.planList{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:center;padding:8px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:8px;background:#f8fafc}
+.execGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.execCard{border-radius:18px;padding:18px;color:white;box-shadow:0 3px 10px rgba(15,23,42,.15)}
+.execCard .label{font-size:13px;opacity:.9}.execCard .value{font-size:30px;font-weight:900;margin-top:6px}
+.execRed{background:linear-gradient(135deg,#991b1b,#ef4444)}.execAmber{background:linear-gradient(135deg,#92400e,#f59e0b)}
+.execBlue{background:linear-gradient(135deg,#1e3a8a,#2563eb)}.execGreen{background:linear-gradient(135deg,#065f46,#10b981)}
+.execSlate{background:linear-gradient(135deg,#0f172a,#475569)}
+.chartRow{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+.barLine{display:grid;grid-template-columns:130px 1fr 90px;gap:10px;align-items:center;margin:10px 0}
+.barTrack{height:16px;border-radius:999px;background:#e2e8f0;overflow:hidden}.barFill{height:100%;border-radius:999px;background:#0f766e}
+.riskItem{display:flex;justify-content:space-between;gap:10px;padding:10px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin:8px 0}
+.online{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 12px;font-weight:bold}
+.online.ok{background:#dcfce7;color:#166534}.online.bad{background:#fee2e2;color:#991b1b}.online.wait{background:#fef3c7;color:#92400e}
+
+.topBtn{
+  width:auto!important;
+  padding:6px 10px!important;
+  font-size:12px!important;
+  border-radius:999px!important;
+  min-width:auto!important;
+}
+
+@media(max-width:900px){.grid,.summary,.planList,.chartRow{grid-template-columns:1fr}table{min-width:1200px}}
+
+.customerSummaryWrap{
+  display:grid;
+  grid-template-columns:220px repeat(5,minmax(150px,1fr));
+  gap:10px;
+  align-items:stretch;
+}
+.customerNameBox{
+  background:#0f172a;
+  color:white;
+  border-radius:14px;
+  padding:12px;
+}
+.customerMetric{
+  background:#f8fafc;
+  color:#0f172a;
+  border:1px solid #cbd5e1;
+  border-radius:14px;
+  padding:10px 12px;
+}
+.customerMetric .mLabel{font-size:12px;color:#64748b}
+.customerMetric .mValue{font-size:20px;font-weight:900;margin-top:4px}
+.dueList{
+  margin:8px 0 0 0;
+  padding-left:18px;
+  line-height:1.55;
+}
+.dueList li{margin:3px 0}
+.dueBadge{
+  display:inline-block;
+  padding:2px 8px;
+  border-radius:999px;
+  background:#e0f2fe;
+  color:#075985;
+  font-weight:700;
+  margin-left:6px;
+}
+.customerDetailCell{
+  background:#ffffff!important;
+  padding:12px!important;
+}
+@media(max-width:900px){
+  .customerSummaryWrap{grid-template-columns:1fr}
+}
+
+
+.urgentNav{
+  display:flex;
+  justify-content:flex-end;
+  gap:8px;
+  margin-bottom:10px;
+}
+.urgentNav button{
+  width:auto!important;
+  padding:6px 10px!important;
+  border-radius:10px!important;
+  font-size:12px!important;
+}
+
+
+</style>
+</head>
+
+<body>
+
+<div class="card">
+<h1>ตารางติดตามสินค้าค้างรับ</h1>
+
+<div id="connectionStatus" class="online wait" style="margin-top:10px">กำลังเชื่อมต่อ Firebase...</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+  <button class="blue topBtn" onclick="shareCurrentLink()">แชร์ลิงก์</button>
+  <button class="orange topBtn" onclick="forceDownloadFromFirebase()">โหลดล่าสุด</button>
+  <button class="green topBtn" onclick="forceUploadToFirebase()">ซิงก์ข้อมูล</button>
+  <button class="gray topBtn" onclick="showSyncStatus()">สถานะ</button>
+</div>
+</div>
+
+<div class="card">
+<h1>Dashboard</h1>
+<div class="execGrid" style="margin-top:14px">
+<div class="execCard execBlue"><div class="label">จำนวนสั่งซื้อรวม</div><div class="value" id="execOrder">0.00</div><div>ตัน</div></div>
+<div class="execCard execAmber"><div class="label">ค้างรับรวม</div><div class="value" id="execPending">0.00</div><div>ตัน</div></div>
+<div class="execCard execGreen"><div class="label">ค้างรับสุทธิจากแผน</div><div class="value" id="execNet">0.00</div><div>ตัน</div></div>
+<div class="execCard execRed"><div class="label">รายการเสี่ยง/เร่งด่วน</div><div class="value" id="execUrgent">0</div><div>รายการ</div></div>
+</div>
+
+<div class="chartRow" style="margin-top:16px">
+<div class="card" style="margin:0">
+<h2>Top ลูกค้าค้างรับสูงสุด</h2>
+<div id="execTopCustomers"></div>
+</div>
+<div class="card" style="margin:0">
+<h2>รายการที่ต้องติดตามเร่งด่วน</h2>
+
+
+
+
+<div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap">
+  <input id="execRiskConditionFilter" placeholder="ค้นหาลูกค้า / ชนิดสินค้า / เงื่อนไข / วันครบกำหนด เช่น BWP, EX, PKS" oninput="render()" style="flex:1;min-width:220px">
+  <button class="gray topBtn" onclick="clearExecRiskConditionFilter()">ล้าง</button>
+</div>
+
+<div class="urgentNav">
+  <button class="gray topBtn" onclick="prevUrgentPage()">◀ ก่อนหน้า</button>
+  <button class="gray topBtn" onclick="nextUrgentPage()">ถัดไป ▶</button>
+</div>
+<div id="execRiskList"></div>
+</div>
+</div>
+</div>
+
+
+
+<div class="card">
+<h2>ตั้งค่าแผนรับรายวันลูกค้า</h2>
+<div class="grid">
+<div><label>ลูกค้า</label><select id="planCustomer"></select></div>
+<div><label>วันที่แผนรับ</label><input type="date" id="planDate"></div>
+<div><label>จำนวนพ่วง/วัน</label><input type="number" id="planTrips" placeholder="เช่น 10"></div>
+<div style="display:flex;align-items:end"><button onclick="addPlanDate()">เพิ่มวันแผนรับ</button></div>
+</div>
+<div class="small" style="margin-top:8px">เพิ่มวันแผนรับได้หลายวัน ระบบจะแปลงเป็นตันอัตโนมัติ: จำนวนพ่วง × 32 ตัน</div>
+
+<div class="card" style="background:#f8fafc;margin-top:12px">
+<h2 style="font-size:18px">รายละเอียดแผนรับของลูกค้าที่เลือก</h2>
+<div id="planDetails"></div>
+<div class="summary">
+<div class="sumBox"><div class="small">รวมพ่วงทั้งหมด</div><div id="planTotalTrips" class="sumVal">0.00</div></div>
+<div class="sumBox"><div class="small">รวมแผนรับ (ตัน)</div><div id="planTotalTon" class="sumVal">0.00</div></div>
+</div>
+</div>
+</div>
+
+<div class="card">
+<h2>เพิ่ม / แก้ไข รายการ</h2>
+<input type="hidden" id="editId">
+<div class="grid">
+<div><label>วันที่ซื้อ</label><input type="date" id="orderDate"></div>
+
+<div>
+<label>ครบกำหนดส่งมอบ</label>
+<select id="dueType" onchange="toggleDueType()">
+<option value="date">ระบุวันที่</option>
+<option value="BL รอแจ้งตัดสต๊อกฝากที่ PKS">BL รอแจ้งตัดสต๊อกฝากที่ PKS</option>
+</select>
+<input type="date" id="dueDate" style="margin-top:8px">
+</div>
+
+<div><label>บริษัท/ลูกค้า</label><input id="customer" placeholder="เช่น BWP" onchange="syncPlanCustomerFromForm()" onblur="syncPlanCustomerFromForm()"></div>
+
+<div>
+<label>ชนิดสินค้า</label>
+<select id="product" onchange="toggleCustomProduct()">
+<option value="CPO/PKS">CPO/PKS</option>
+<option value="CPO/EX">CPO/EX</option>
+<option value="CPKO/PKS">CPKO/PKS</option>
+<option value="CPKO/EX">CPKO/EX</option>
+<option value="custom">+ กำหนดเอง</option>
+</select>
+<input type="text" id="customProduct" placeholder="พิมพ์ชนิดสินค้าเอง" style="margin-top:8px;display:none">
+</div>
+
+<div><label>จำนวนสั่งซื้อ (ตัน)</label><input type="number" id="qty" oninput="updatePendingInput()"></div>
+<div><label>รับแล้ว (ตัน)</label><input type="number" id="received" oninput="updatePendingInput()"></div>
+<div><label>ค้างรับ (ตัน)</label><input type="number" id="pendingInput" readonly style="background:#dcfce7;font-weight:bold;color:#166534"></div>
+
+<div>
+<label>ประเภทเงื่อนไขรับสินค้า</label>
+<select id="condition" onchange="toggleCustomCondition()">
+<option value="CPO/PKS - PPO/LK/BWP/SO (ลูกค้ามาส่งเอง)">CPO/PKS - PPO/LK/BWP/SO (ลูกค้ามาส่งเอง)</option>
+<option value="EX ลูกค้ารับสินค้าหน้าโรงงาน (ใช้รถ PC)">EX ลูกค้ารับสินค้าหน้าโรงงาน (ใช้รถ PC)</option>
+<option value="CPO/PKS - TIP/TP/PCP (ตัดสต๊อก PKS)">CPO/PKS - TIP/TP/PCP (ตัดสต๊อก PKS)</option>
+<option value="custom">+ กำหนดเอง</option>
+</select>
+<input type="text" id="customCondition" placeholder="พิมพ์เงื่อนไขเพิ่มเติมเอง" style="margin-top:8px;display:none">
+</div>
+</div>
+
+<div class="grid" style="margin-top:10px">
+<button onclick="saveRow()">บันทึกข้อมูล</button>
+<button class="gray" onclick="clearForm()">ล้างฟอร์ม</button>
+<button class="blue" onclick="exportExcel()">Export Excel</button>
+<button class="gray" onclick="backup()">Backup</button>
+<label><button class="gray" onclick="document.getElementById('restoreFile').click()">Restore</button><input id="restoreFile" type="file" accept=".json" class="hidden" onchange="restore(event)"></label>
+</div>
+</div>
+
+<div class="card">
+<h2>ตารางรายละเอียด</h2>
+<div class="small">ตารางแสดงเป็นกลุ่มลูกค้า โดยลูกค้าเดียวกันรวมอยู่รายการเดียว และแสดงวันครบกำหนดหลายวันภายในกลุ่ม</div>
+
+<div class="grid" style="margin:12px 0">
+<div><label>ค้นหาลูกค้า</label><input id="searchCustomer" placeholder="พิมพ์ชื่อลูกค้า..." oninput="render()"></div>
+<div>
+<label>กรองสถานะ</label>
+<select id="filterStatus" onchange="render()">
+<option value="">ทั้งหมด</option>
+<option value="เกินกำหนด">เกินกำหนด</option>
+<option value="ใกล้ครบกำหนด">ใกล้ครบกำหนด</option>
+<option value="รอดำเนินการ">รอดำเนินการ</option>
+<option value="ยกเลิกงาน">ยกเลิกงาน</option>
+<option value="รับครบแล้ว">รับครบแล้ว</option>
+</select>
+</div>
+<div><label>กรองชนิดสินค้า</label><input id="filterProduct" placeholder="เช่น CPO/EX" oninput="render()"></div>
+<div><label>กรองวันครบกำหนด</label><input id="filterDueDate" type="date" onchange="render()"></div>
+<div><label>กรองเงื่อนไขรับสินค้า</label><input id="filterCondition" placeholder="เช่น EX / PKS" oninput="render()"></div>
+<div style="display:flex;align-items:end"><button class="gray" onclick="clearDetailFilters()">ล้างตัวกรอง</button></div>
+</div>
+
+<div class="tableWrap">
+<table>
+<thead>
+<tr>
+<th>ลำดับ</th>
+<th>ลูกค้า / สรุปยอดรวม</th>
+<th>วันครบกำหนดและรายการย่อย</th>
+<th>สถานะรวม</th>
+<th>จัดการ</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+</div>
+
+<script>
+// Firebase Config ที่คุณส่งมา
+const firebaseConfig = {
+  apiKey: "AIzaSyAs2jfXaOOLTa3FSemBxcp3scerAkx20Bs",
+  authDomain: "oil-dashboard-c30da.firebaseapp.com",
+  databaseURL: "https://oil-dashboard-c30da-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "oil-dashboard-c30da",
+  storageBucket: "oil-dashboard-c30da.firebasestorage.app",
+  messagingSenderId: "628175456609",
+  appId: "1:628175456609:web:c4d5704ebfe9d6ca96dd20",
+  measurementId: "G-1SCZGRW6V3"
+};
+
+const ROOM_ID = "oil-dashboard-c30da-main";
+const TON_PER_TRIP = 32;
+
+let rows = [];
+let plans = {};
+let app = null;
+let dbRef = null;
+let firebaseReady = false;
+let applyingRemote = false;
+
+function todayStr(){return new Date().toISOString().slice(0,10);}
+function fmt(n){return Number(n||0).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2});}
+
+function toNum(v){
+  const n = Number(v || 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function getRowPending(row){
+  if(row && row.cancelled) return 0;
+  return Math.max(toNum(row?.qty) - toNum(row?.received), 0);
+}
+
+function normalizeData(){
+  rows = (Array.isArray(rows) ? rows : []).map((r, i)=>({
+    ...r,
+    id: r.id || Date.now() + i,
+    qty: toNum(r.qty),
+    received: Math.min(toNum(r.received), toNum(r.qty)),
+    cancelled: Boolean(r.cancelled)
+  }));
+
+  if(!plans || typeof plans !== "object" || Array.isArray(plans)) plans = {};
+  Object.keys(plans).forEach(customer=>{
+    plans[customer] = (Array.isArray(plans[customer]) ? plans[customer] : []).map(p=>{
+      const trips = toNum(p.trips);
+      const receivedTon = Math.min(toNum(p.receivedTon), trips * TON_PER_TRIP);
+      return {
+        ...p,
+        date: p.date || "",
+        trips,
+        receivedTon,
+        appliedRows: Array.isArray(p.appliedRows) ? p.appliedRows : []
+      };
+    }).filter(p=>p.date);
+  });
+}
+
+function customerRowsForReceipt(customerName){
+  return rows
+    .filter(r=>r.customer===customerName && !r.cancelled)
+    .sort((a,b)=>{
+      const da = isNaN(new Date(a.dueDate).getTime()) ? new Date("2999-12-31") : new Date(a.dueDate);
+      const db = isNaN(new Date(b.dueDate).getTime()) ? new Date("2999-12-31") : new Date(b.dueDate);
+      return da - db || (a.id||0) - (b.id||0);
+    });
+}
+
+function applyReceiptToRows(customerName, ton){
+  let remaining = Math.max(toNum(ton), 0);
+  const appliedRows = [];
+  customerRowsForReceipt(customerName).forEach(r=>{
+    if(remaining <= 0) return;
+    const pending = getRowPending(r);
+    if(pending <= 0) return;
+    const applyTon = Math.min(pending, remaining);
+    r.received = Math.min(toNum(r.qty), toNum(r.received) + applyTon);
+    appliedRows.push({rowId:r.id, ton:applyTon});
+    remaining -= applyTon;
+  });
+  return {appliedRows, unappliedTon: remaining};
+}
+
+function reverseReceiptFromRows(customerName, appliedRows, fallbackTon){
+  if(Array.isArray(appliedRows) && appliedRows.length){
+    appliedRows.forEach(item=>{
+      const r = rows.find(x=>x.id===item.rowId);
+      if(r && r.customer===customerName){
+        r.received = Math.max(0, toNum(r.received) - toNum(item.ton));
+      }
+    });
+    return;
+  }
+
+  let remaining = Math.max(toNum(fallbackTon), 0);
+  customerRowsForReceipt(customerName).reverse().forEach(r=>{
+    if(remaining <= 0) return;
+    const reduceTon = Math.min(toNum(r.received), remaining);
+    r.received = Math.max(0, toNum(r.received) - reduceTon);
+    remaining -= reduceTon;
+  });
+}
+
+function daysBetween(a,b){
+  if(!b || isNaN(new Date(b).getTime())) return 9999;
+  return Math.ceil((new Date(b)-new Date(a))/(1000*60*60*24));
+}
+
+function setStatus(text, cls){
+  connectionStatus.textContent = text;
+  connectionStatus.className = "online " + cls;
+}
+
+function seedDemoData(){
+  rows=[
+    {id:1,orderDate:"2026-04-30",dueDate:"2026-05-20",customer:"BWP",product:"CPO/PKS",qty:1000,received:817.23,condition:"CPO/PKS - PPO/LK/BWP/SO (ลูกค้ามาส่งเอง)"},
+    {id:2,orderDate:"2026-04-20",dueDate:"2026-05-20",customer:"BWP",product:"CPO/PKS",qty:1000,received:0,condition:"CPO/PKS - PPO/LK/BWP/SO (ลูกค้ามาส่งเอง)"},
+    {id:3,orderDate:"2026-05-05",dueDate:"2026-06-04",customer:"ESP",product:"CPO/EX",qty:224,received:0,condition:"EX ลูกค้ารับสินค้าหน้าโรงงาน (ใช้รถ PC)"},
+    {id:4,orderDate:"2026-04-22",dueDate:"2026-05-22",customer:"FPT",product:"CPKO/PKS",qty:320,received:161.28,condition:"EX ลูกค้ารับสินค้าหน้าโรงงาน (ใช้รถ PC)"}
+  ];
+  plans={
+    "BWP":[{date:"2026-05-08",trips:10},{date:"2026-05-09",trips:5}],
+    "ESP":[{date:"2026-05-08",trips:0}],
+    "FPT":[{date:"2026-05-08",trips:11}]
+  };
+}
+
+function initFirebase(){
+  try{
+    firebase.initializeApp(firebaseConfig);
+    dbRef = firebase.database().ref("dashboards/" + ROOM_ID);
+    firebaseReady = true;
+    setStatus("เชื่อม Firebase แล้ว - ข้อมูลแชร์ Realtime", "ok");
+
+    dbRef.on("value", snap=>{
+      const data = snap.val();
+      applyingRemote = true;
+      if(data && Array.isArray(data.rows)){
+        rows = data.rows || [];
+        plans = data.plans || {};
+        normalizeData();
+      }else{
+        seedDemoData();
+        saveAll();
+      }
+      applyingRemote = false;
+      saveLocalCopy();
+      render();
+    }, err=>{
+      console.error(err);
+      setStatus("Firebase อ่านข้อมูลไม่ได้: " + err.message, "bad");
+      loadLocal();
+      render();
+    });
+
+  }catch(err){
+    console.error(err);
+    setStatus("Firebase เชื่อมไม่สำเร็จ ใช้ข้อมูลในเครื่อง", "bad");
+    loadLocal();
+    render();
+  }
+}
+
+function saveLocalCopy(){
+  try{
+    localStorage.setItem("oil_rows_cache", JSON.stringify(rows));
+    localStorage.setItem("oil_plans_cache", JSON.stringify(plans));
+  }catch(e){}
+}
+
+function loadLocal(){
+  try{
+    rows = JSON.parse(localStorage.getItem("oil_rows_cache")||"[]");
+    plans = JSON.parse(localStorage.getItem("oil_plans_cache")||"{}");
+    normalizeData();
+  }catch(e){
+    rows=[]; plans={};
+  }
+  if(!rows.length) seedDemoData();
+  normalizeData();
+}
+
+function saveAll(){
+  normalizeData();
+  if(applyingRemote) return;
+  saveLocalCopy();
+  if(firebaseReady && dbRef){
+    dbRef.set({rows, plans, updatedAt:new Date().toISOString()}).catch(err=>{
+      alert("บันทึก Firebase ไม่สำเร็จ: " + err.message);
+    });
+  }
+}
+
+function forceUploadToFirebase(){
+  if(!firebaseReady || !dbRef){
+    alert("ยังไม่เชื่อม Firebase");
+    return;
+  }
+  dbRef.set({rows, plans, updatedAt:new Date().toISOString()}).then(()=>{
+    alert("ซิงก์ข้อมูลเข้า Firebase เรียบร้อย");
+  }).catch(err=>alert("ซิงก์ไม่สำเร็จ: "+err.message));
+}
+
+function forceDownloadFromFirebase(){
+  if(!firebaseReady || !dbRef){
+    alert("ยังไม่เชื่อม Firebase");
+    return;
+  }
+  dbRef.once("value").then(snap=>{
+    const data=snap.val();
+    if(data){
+      rows=data.rows||[];
+      plans=data.plans||{};
+      normalizeData();
+      saveLocalCopy();
+      render();
+      alert("โหลดข้อมูลล่าสุดเรียบร้อย");
+    }else{
+      alert("ยังไม่มีข้อมูลใน Firebase");
+    }
+  }).catch(err=>alert("โหลดไม่สำเร็จ: "+err.message));
+}
+
+function showSyncStatus(){
+  if(!firebaseReady || !dbRef){
+    alert("ยังไม่เชื่อม Firebase\nข้อมูลในหน้านี้: " + rows.length + " รายการ");
+    return;
+  }
+  dbRef.once("value").then(snap=>{
+    const data=snap.val();
+    alert("เชื่อม Firebase แล้ว\nข้อมูลในหน้านี้: "+rows.length+" รายการ\nข้อมูลใน Firebase: "+((data&&data.rows)?data.rows.length:0)+" รายการ\nอัปเดตล่าสุด: "+((data&&data.updatedAt)?data.updatedAt:"-"));
+  });
+}
+
+function shareCurrentLink(){
+  const link = window.location.href;
+  if(link.startsWith("file:")){
+    alert("ตอนนี้เปิดจากไฟล์ในเครื่องอยู่\nปุ่มแชร์ลิงก์จะใช้ได้เต็มรูปแบบเมื่ออัปโหลดขึ้น Netlify/Vercel/GitHub Pages ก่อน");
+    return;
+  }
+  if(navigator.share){
+    navigator.share({title:"ตารางติดตามสินค้าค้างรับ", text:"Dashboard ตารางติดตามสินค้าค้างรับ", url:link}).catch(()=>{});
+  }else if(navigator.clipboard){
+    navigator.clipboard.writeText(link).then(()=>alert("คัดลอกลิงก์แล้ว"));
+  }else{
+    prompt("คัดลอกลิงก์นี้", link);
+  }
+}
+
+function updatePendingInput(){pendingInput.value=fmt(Math.max(Number(qty.value||0)-Number(received.value||0),0));}
+function toggleDueType(){dueDate.style.display = dueType.value==="date" ? "block" : "none";}
+function toggleCustomProduct(){customProduct.style.display = product.value==="custom" ? "block" : "none";}
+function toggleCustomCondition(){customCondition.style.display = condition.value==="custom" ? "block" : "none";}
+function getDueValue(){return dueType.value==="date" ? dueDate.value : dueType.value;}
+function getProductValue(){return product.value==="custom" ? customProduct.value.trim() : product.value;}
+function getConditionValue(){return condition.value==="custom" ? customCondition.value.trim() : condition.value;}
+
+function getPlanEntries(customer){return plans[customer]||[];}
+function getPlanTotalTrips(customer){return getPlanEntries(customer).reduce((s,p)=>s+Number(p.trips||0),0);}
+function getPlanTotalTon(customer){return getPlanTotalTrips(customer)*TON_PER_TRIP;}
+
+
+function syncPlanCustomerFromForm(){
+  const c = (customer.value || "").trim();
+  if(!c) return;
+  updateCustomerSelect();
+  if(document.getElementById("planCustomer")){
+    // ถ้ายังไม่มีใน dropdown ให้สร้าง plans เปล่าไว้ก่อน
+    if(!plans[c]) plans[c] = [];
+    updateCustomerSelect();
+    planCustomer.value = c;
+    renderPlanDetails();
+  }
+}
+
+function updateCustomerSelect(){
+  const names=[...new Set(rows.map(r=>r.customer))].sort();
+  const current = planCustomer.value;
+  planCustomer.innerHTML='<option value="">เลือกลูกค้า</option>'+names.map(n=>`<option value="${n}">${n}</option>`).join("");
+  if(names.includes(current)) planCustomer.value = current;
+}
+planCustomer.addEventListener("change",renderPlanDetails);
+
+function addPlanDate(){
+  const c=planCustomer.value;
+  if(!c){alert("เลือกลูกค้า");return;}
+  const d=planDate.value;
+  const t=Number(planTrips.value||0);
+  if(!d){alert("เลือกวันที่แผนรับ");return;}
+  if(!plans[c]) plans[c]=[];
+  const idx=plans[c].findIndex(x=>x.date===d);
+  if(idx>=0){plans[c][idx].trips=t;}else{plans[c].push({date:d,trips:t});}
+  plans[c].sort((a,b)=>new Date(a.date)-new Date(b.date));
+  saveAll();
+  renderPlanDetails();
+  render();
+}
+
+function deletePlanDate(customer,date){
+  if(confirm("ลบแผนรับวันนี้ใช่หรือไม่")){
+    plans[customer]=(plans[customer]||[]).filter(p=>p.date!==date);
+    saveAll(); renderPlanDetails(); render();
+  }
+}
+
+
+
+function getPlanReceivedTon(customerName){
+  return (getPlanEntries(customerName)||[]).reduce((s,p)=>s+Number(p.receivedTon||0),0);
+}
+
+function getPlanRemainingTon(customerName){
+  return Math.max(getPlanTotalTon(customerName)-getPlanReceivedTon(customerName),0);
+}
+
+function markPlanDateReceived(customerName, date){
+  if(!plans[customerName]) return;
+
+  const idx = plans[customerName].findIndex(p=>p.date===date);
+  if(idx<0) return;
+
+  const entry = plans[customerName][idx];
+  const fullTon = toNum(entry.trips) * TON_PER_TRIP;
+  const alreadyReceived = toNum(entry.receivedTon) > 0;
+  if(fullTon <= 0){alert("จำนวนพ่วงของแผนนี้เป็น 0 ไม่สามารถรับแผนได้");return;}
+  if(alreadyReceived){alert("แผนวันนี้ถูกบันทึกรับแล้ว");return;}
+
+  const currentPending = customerRowsForReceipt(customerName).reduce((s,r)=>s+getRowPending(r),0);
+  const msg = `ยืนยันรับแผนวันที่ ${date} จำนวน ${fmt(fullTon)} ตัน ใช่หรือไม่?
+ระบบจะนำยอดนี้ไปลดค้างรับจริงของลูกค้า ${customerName} อัตโนมัติ
+ค้างรับจริงก่อนรับแผน: ${fmt(currentPending)} ตัน`;
+  if(confirm(msg)){
+    const result = applyReceiptToRows(customerName, fullTon);
+    entry.receivedTon = fullTon;
+    entry.appliedRows = result.appliedRows;
+    entry.receivedAt = new Date().toISOString();
+    entry.unappliedTon = result.unappliedTon;
+    plans[customerName][idx] = entry;
+    saveAll();
+    renderPlanDetails();
+    render();
+    if(result.unappliedTon > 0){
+      alert(`บันทึกรับแผนแล้ว แต่ยอดแผนมากกว่าค้างรับจริง ${fmt(result.unappliedTon)} ตัน
+ระบบบันทึกยอดรับแผนไว้ครบ และลดค้างรับจริงเท่าที่มีอยู่`);
+    }
+  }
+}
+
+function undoPlanDateReceived(customerName, date){
+  if(!plans[customerName]) return;
+
+  const idx = plans[customerName].findIndex(p=>p.date===date);
+  if(idx<0) return;
+
+  const entry = plans[customerName][idx];
+  const fullTon = toNum(entry.receivedTon) || (toNum(entry.trips) * TON_PER_TRIP);
+  if(toNum(entry.receivedTon) <= 0){alert("แผนวันนี้ยังไม่ได้รับ");return;}
+
+  if(confirm(`ยกเลิกรับแผนวันที่ ${date} ใช่หรือไม่?
+ระบบจะคืนยอดค้างรับจริงของลูกค้า ${customerName} ตามยอดที่เคยหักไว้`)){
+    reverseReceiptFromRows(customerName, entry.appliedRows, fullTon);
+    entry.receivedTon = 0;
+    entry.appliedRows = [];
+    entry.receivedAt = "";
+    entry.unappliedTon = 0;
+    plans[customerName][idx] = entry;
+    saveAll();
+    renderPlanDetails();
+    render();
+  }
+}
+
+function renderPlanDateSummary(customerName){
+  const entries = getPlanEntries(customerName).slice().sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const planTotal = getPlanTotalTon(customerName);
+  const receivedTotal = getPlanReceivedTon(customerName);
+  const remainingTotal = getPlanRemainingTon(customerName);
+
+  if(!entries.length){
+    return `
+      <div class="small" style="margin-top:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px;text-align:center">
+        <b>แผนรวม:</b> ${fmt(getPlanTotalTrips(customerName))} พ่วง / ${fmt(planTotal)} ตัน<br>
+        <b>แผนคงเหลือหลังหักรับแล้ว:</b> ${fmt(remainingTotal)} ตัน<br>
+        <span style="color:#64748b">ยังไม่มีวันที่รับแผน</span>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="small" style="margin-top:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px;text-align:center">
+      <b>แผนรวม:</b> ${fmt(getPlanTotalTrips(customerName))} พ่วง / ${fmt(planTotal)} ตัน<br>
+      <b>แผนคงเหลือหลังหักรับแล้ว:</b> ${fmt(remainingTotal)} ตัน
+      <div style="margin-top:8px"><b>วันที่รับแผน:</b></div>
+      <ul style="display:inline-block;text-align:left;margin:6px auto 0 auto;padding-left:18px;line-height:1.65">
+        ${entries.map(p=>{
+          const ton = Number(p.trips||0)*TON_PER_TRIP;
+          const received = Number(p.receivedTon||0);
+          const remain = Math.max(ton-received,0);
+          const done = received >= ton && ton > 0;
+          return `
+            <li>
+              ${p.date} : ${fmt(p.trips)} พ่วง / ${fmt(ton)} ตัน
+              ${done ? `<span style="color:#16a34a;font-weight:bold"> รับแล้ว</span>` : ``}
+              <div style="margin-top:4px">
+                <span>คงเหลือ: ${fmt(remain)} ตัน</span>
+                ${done
+                  ? `<button class="iconBtn gray" onclick="undoPlanDateReceived('${customerName}','${p.date}')">ยกเลิกรับแผน</button>`
+                  : `<button class="iconBtn green" onclick="markPlanDateReceived('${customerName}','${p.date}')">รับแล้ว</button>`
+                }
+              </div>
+            </li>
+          `;
+        }).join("")}
+      </ul>
+    </div>
+  `;
+}
+
+function renderPlanDetails(){
+  const c=planCustomer.value;
+  if(!c){
+    planDetails.innerHTML='<div class="small">กรุณาเลือกลูกค้า</div>';
+    planTotalTrips.textContent='0.00';
+    planTotalTon.textContent='0.00';
+    return;
+  }
+  const entries=getPlanEntries(c).slice().sort((a,b)=>new Date(a.date)-new Date(b.date));
+  if(entries.length===0){
+    planDetails.innerHTML='<div class="small">ยังไม่มีแผนรับของลูกค้านี้</div>';
+  }else{
+    planDetails.innerHTML=entries.map(p=>`
+    <div class="planList">
+      <div><b>วันที่:</b> ${p.date}</div>
+      <div><b>จำนวนพ่วง:</b> ${fmt(p.trips)}<br><span class="small">คิดเป็นตัน: ${fmt(Number(p.trips||0)*TON_PER_TRIP)}</span></div>
+      <div><b>คงเหลือ:</b> ${fmt(Math.max((Number(p.trips||0)*TON_PER_TRIP)-Number(p.receivedTon||0),0))} ตัน<br><span class="small">${Number(p.receivedTon||0)>0 ? "รับแล้ว: "+fmt(Number(p.receivedTon||0))+" ตัน" : "ยังไม่รับ"}</span></div>
+      <div>
+        ${Number(p.receivedTon||0) >= Number(p.trips||0)*TON_PER_TRIP && Number(p.trips||0)>0
+          ? `<button class="gray" onclick="undoPlanDateReceived('${c}','${p.date}')">ยกเลิกรับแผน</button>`
+          : `<button class="green" onclick="markPlanDateReceived('${c}','${p.date}')">รับแล้ว</button>`
+        }
+        <button class="redbtn" style="margin-top:6px" onclick="deletePlanDate('${c}','${p.date}')">ลบ</button>
+      </div>
+    </div>`).join('');
+  }
+  planTotalTrips.textContent=fmt(getPlanTotalTrips(c));
+  planTotalTon.textContent=fmt(getPlanTotalTon(c));
+}
+
+function calculate(){
+  normalizeData();
+  let data=rows.map(r=>{
+    const isCancelled = Boolean(r.cancelled);
+    const baseQty = isCancelled ? 0 : toNum(r.qty);
+    const baseReceived = isCancelled ? 0 : Math.min(toNum(r.received), baseQty);
+    const pending=Math.max(baseQty-baseReceived,0);
+    const planTrips=getPlanTotalTrips(r.customer);
+    const planTon=planTrips*TON_PER_TRIP;
+    const planRemaining=getPlanRemainingTon(r.customer);
+    const net=Math.max(pending-planRemaining,0);
+    const remain=daysBetween(todayStr(),r.dueDate);
+    let status="รอดำเนินการ", cls="status-wait";
+
+    if(isCancelled){
+      status="ยกเลิกงาน";
+      cls="status-cancel";
+    }else if(pending<=0){
+      status="รับครบแล้ว";
+      cls="status-ok";
+    }else if(remain<0){
+      status="เกินกำหนด";
+      cls="status-over";
+    }else if(remain>=0 && remain<=7){
+      status="ใกล้ครบกำหนด";
+      cls="status-near";
+    }else{
+      status="รอดำเนินการ";
+      cls="status-wait";
+    }
+
+    return {...r, qty:baseQty, received:baseReceived, pending, planTrips, planTon, planRemaining, net, remain, status, cls, originalQty:toNum(r.qty), originalReceived:toNum(r.received)};
+  });
+  return data.sort((a,b)=>String(a.customer||"").localeCompare(String(b.customer||"")) || (a.id||0)-(b.id||0));
+}
+
+
+
+
+
+
+let urgentPage = 0;
+let urgentTotalPages = 1;
+
+function nextUrgentPage(){
+  urgentPage = Math.min(urgentPage + 1, urgentTotalPages - 1);
+  render();
+}
+
+function prevUrgentPage(){
+  urgentPage = Math.max(urgentPage - 1, 0);
+  render();
+}
+
+function clearExecRiskConditionFilter(){
+  const el = document.getElementById("execRiskConditionFilter");
+  if(el){
+    el.value = "";
+    render();
+  }
+}
+
+function renderExecutiveDashboard(data){
+  const totalOrder=data.reduce((s,r)=>s+Number(r.qty||0),0);
+  const totalPending=data.reduce((s,r)=>s+Number(r.pending||0),0);
+  const uniqueCustomers=[...new Set(data.map(r=>r.customer))];
+  const totalPlanTon=uniqueCustomers.reduce((s,c)=>s+getPlanTotalTon(c),0);
+  const totalPlanReceived=uniqueCustomers.reduce((s,c)=>s+getPlanReceivedTon(c),0);
+  const totalPlanRemaining=Math.max(totalPlanTon-totalPlanReceived,0);
+  const totalNet=Math.max(totalPending-totalPlanRemaining,0);
+
+  // รายการเร่งด่วน = เกินกำหนด หรือ ใกล้ครบกำหนดภายใน 7 วันก่อนรับสินค้า
+  const urgentCount=data.filter(r=>
+    Number(r.pending||0)>0 &&
+    (
+      r.status==="เกินกำหนด" ||
+      (Number(r.remain)>=0 && Number(r.remain)<=7)
+    )
+  ).length;
+
+  execOrder.textContent=fmt(totalOrder);
+  execPending.textContent=fmt(totalPending);
+  execNet.textContent=fmt(totalNet);
+  execUrgent.textContent=urgentCount;
+
+  const customerMap={};
+  data.forEach(r=>{
+    if(!customerMap[r.customer]) customerMap[r.customer]={customer:r.customer,pending:0};
+    customerMap[r.customer].pending += Number(r.pending||0);
+  });
+  const top=Object.values(customerMap).sort((a,b)=>b.pending-a.pending).slice(0,5);
+  const max=Math.max(...top.map(x=>x.pending),1);
+  execTopCustomers.innerHTML=top.map(x=>`
+  <div class="barLine">
+    <div><b>${x.customer}</b></div>
+    <div class="barTrack"><div class="barFill" style="width:${(x.pending/max)*100}%"></div></div>
+    <div style="text-align:right"><b>${fmt(x.pending)}</b></div>
+  </div>`).join("");
+
+  const riskKeyword = (document.getElementById("execRiskConditionFilter")?.value || "").toLowerCase().trim();
+
+  // ดึงจากข้อมูลชุดเดียวกับตารางรายละเอียด
+  let urgentRows = data.filter(r=>{
+    const pending = Number(r.pending||0);
+    const remain = Number(r.remain);
+
+    const isOverdue = pending > 0 && r.status==="เกินกำหนด";
+    const isNearDue = pending > 0 && remain >= 0 && remain <= 7;
+
+    if(!(isOverdue || isNearDue)) return false;
+
+    if(riskKeyword){
+      const searchable = [
+        r.customer,
+        r.product,
+        r.condition,
+        r.dueDate,
+        r.orderDate,
+        r.status,
+        String(r.qty),
+        String(r.received),
+        String(r.pending)
+      ].join(" ").toLowerCase();
+
+      return searchable.includes(riskKeyword);
+    }
+
+    return true;
+  });
+
+  // เรียงตามลำดับ: เกินกำหนด > ใกล้ครบกำหนดก่อนวันรับสินค้า 7 วัน > รอดำเนินการ
+  urgentRows.sort((a,b)=>{
+    const rank = (x)=>{
+      if(x.status==="เกินกำหนด") return 1;
+      if(Number(x.remain)>=0 && Number(x.remain)<=7) return 2;
+      return 9;
+    };
+
+    const da = isNaN(new Date(a.dueDate).getTime()) ? new Date("2999-12-31") : new Date(a.dueDate);
+    const db = isNaN(new Date(b.dueDate).getTime()) ? new Date("2999-12-31") : new Date(b.dueDate);
+
+    return rank(a)-rank(b) || da-db || String(a.customer).localeCompare(String(b.customer));
+  });
+
+  // ไม่แสดงลูกค้าซ้ำ แต่ยอดรวมใช้ข้อมูลทั้งหมดของลูกค้านั้นจาก data
+  const groupedRisk = {};
+  urgentRows.forEach(r=>{
+    if(!groupedRisk[r.customer]){
+      const allCustomerRows = data.filter(x=>x.customer===r.customer);
+
+      const totalQty = allCustomerRows.reduce((s,x)=>s+Number(x.qty||0),0);
+      const totalReceived = allCustomerRows.reduce((s,x)=>s+Number(x.received||0),0);
+      const totalPending = allCustomerRows.reduce((s,x)=>s+Number(x.pending||0),0);
+
+      groupedRisk[r.customer] = {
+        customer: r.customer,
+        product: r.product,
+        condition: r.condition,
+        dueDate: r.dueDate,
+        orderDate: r.orderDate,
+        status: r.status,
+        cls: r.cls,
+        remain: r.remain,
+        qty: totalQty,
+        received: totalReceived,
+        pending: totalPending,
+        rows: allCustomerRows
+      };
+    }
+
+    // หากลูกค้าคนเดียวกันมีเกินกำหนด ให้สถานะรวมเป็นเกินกำหนด
+    if(r.status==="เกินกำหนด"){
+      groupedRisk[r.customer].status = "เกินกำหนด";
+      groupedRisk[r.customer].cls = "status-over";
+      groupedRisk[r.customer].dueDate = r.dueDate;
+      groupedRisk[r.customer].product = r.product;
+      groupedRisk[r.customer].condition = r.condition;
+    }else if(groupedRisk[r.customer].status!=="เกินกำหนด" && Number(r.remain)>=0 && Number(r.remain)<=7){
+      groupedRisk[r.customer].status = "ใกล้ครบกำหนด";
+      groupedRisk[r.customer].cls = "status-near";
+      groupedRisk[r.customer].dueDate = r.dueDate;
+      groupedRisk[r.customer].product = r.product;
+      groupedRisk[r.customer].condition = r.condition;
+    }
+  });
+
+  let riskGroups = Object.values(groupedRisk);
+
+  // แสดงครั้งละ 4 รายการ พร้อมปุ่มก่อนหน้า/ถัดไป
+  const pageSize = 4;
+  urgentTotalPages = Math.max(1, Math.ceil(riskGroups.length / pageSize));
+  if(urgentPage >= urgentTotalPages) urgentPage = urgentTotalPages - 1;
+  if(urgentPage < 0) urgentPage = 0;
+
+  const pageRisks = riskGroups.slice(urgentPage * pageSize, urgentPage * pageSize + pageSize);
+
+  execRiskList.innerHTML=pageRisks.length?pageRisks.map(r=>`
+  <div class="riskItem">
+    <div>
+      <b>${r.customer}</b><br>
+      <span class="small">
+        ครบกำหนดส่งมอบ: ${r.dueDate || "-"} |
+        ชนิดสินค้า: ${r.product || "-"} |
+        เงื่อนไขรับสินค้า: ${r.condition || "-"}
+      </span><br>
+      <span class="small">
+        จำนวนสั่งซื้อรวม: ${fmt(r.qty)} ตัน |
+        รวมรับ: ${fmt(r.received)} ตัน |
+        รวมค้างรับ: ${fmt(r.pending)} ตัน
+      </span>
+    </div>
+    <div style="text-align:right">
+      <span class="small">ค้างรับจริง</span><br>
+      <b>${fmt(r.pending)}</b> ตัน<br>
+      <span class="${r.cls}" style="padding:2px 6px;border-radius:6px">${r.status}</span>
+    </div>
+  </div>`).join(""):`<div class="small">ไม่พบรายการเร่งด่วนที่ตรงกับข้อมูลตารางรายละเอียด</div>`;
+}
+
+function clearDetailFilters(){
+  searchCustomer.value="";
+  filterStatus.value="";
+  filterProduct.value="";
+  filterDueDate.value="";
+  filterCondition.value="";
+  render();
+}
+
+function render(){
+  updateCustomerSelect();
+  let data=calculate();
+
+  const kw=(searchCustomer.value||"").toLowerCase().trim();
+  const st=(filterStatus.value||"").trim();
+  const fp=(filterProduct.value||"").toLowerCase().trim();
+  const fd=(filterDueDate.value||"").trim();
+  const fc=(filterCondition.value||"").toLowerCase().trim();
+
+  if(kw) data=data.filter(r=>String(r.customer||"").toLowerCase().includes(kw));
+  if(st) data=data.filter(r=>r.status===st);
+  if(fp) data=data.filter(r=>String(r.product||"").toLowerCase().includes(fp));
+  if(fd) data=data.filter(r=>r.dueDate===fd);
+  if(fc) data=data.filter(r=>String(r.condition||"").toLowerCase().includes(fc));
+
+  renderExecutiveDashboard(data);
+
+  const totalOrder=data.reduce((s,r)=>s+Number(r.qty||0),0);
+  const totalReceived=data.reduce((s,r)=>s+Number(r.received||0),0);
+  const totalPending=data.reduce((s,r)=>s+Number(r.pending||0),0);
+  const uniqueCustomers=[...new Set(data.map(r=>r.customer))];
+  const totalPlanTon=uniqueCustomers.reduce((s,c)=>s+getPlanTotalTon(c),0);
+  const totalPlanReceived=uniqueCustomers.reduce((s,c)=>s+getPlanReceivedTon(c),0);
+  const totalPlanRemaining=Math.max(totalPlanTon-totalPlanReceived,0);
+  const totalNet=Math.max(totalPending-totalPlanRemaining,0);
+  const urgent=data.filter(r=>r.status==="เกินกำหนด"||r.status==="ใกล้ครบกำหนด").length;
+  
+  
+  
+  
+  
+  
+
+  let html="";
+  const customerOrder = [];
+  const grouped = {};
+
+  data.forEach(r=>{
+    if(!grouped[r.customer]){
+      grouped[r.customer] = [];
+      customerOrder.push(r.customer);
+    }
+    grouped[r.customer].push(r);
+  });
+
+  customerOrder.forEach((customerName, idx)=>{
+    const customerRows = grouped[customerName];
+
+    const totalQty = customerRows.reduce((s,x)=>s+Number(x.qty||0),0);
+    const totalReceived = customerRows.reduce((s,x)=>s+Number(x.received||0),0);
+    const totalPending = customerRows.reduce((s,x)=>s+Number(x.pending||0),0);
+    const planTrips = getPlanTotalTrips(customerName);
+    const planTon = getPlanTotalTon(customerName);
+    const planRemaining = getPlanRemainingTon(customerName);
+    const totalNet = Math.max(totalPending-planRemaining,0);
+
+    let overallStatus = "รอดำเนินการ";
+    let overallCls = "status-wait";
+    if(totalPending<=0){
+      overallStatus = "รับครบแล้ว";
+      overallCls = "status-ok";
+    }else if(customerRows.some(x=>x.status==="เกินกำหนด")){
+      overallStatus = "เกินกำหนด";
+      overallCls = "status-over";
+    }else if(customerRows.some(x=>x.status==="ใกล้ครบกำหนด")){
+      overallStatus = "ใกล้ครบกำหนด";
+      overallCls = "status-near";
+    }
+
+    const dueItems = customerRows.map((x, subIndex)=>{
+      const dueText = x.dueDate || "-";
+      return `
+        <li>
+          <b>${dueText}</b>
+          <span class="dueBadge">${x.product || "-"}</span><br>
+          <span class="small">
+            วันที่ซื้อ: ${x.orderDate || "-"} |
+            สั่งซื้อ: ${fmt(x.qty)} ตัน |
+            รับแล้ว: ${fmt(x.received)} ตัน |
+            ค้างรับ: ${fmt(x.pending)} ตัน |
+            เงื่อนไข: ${x.condition || "-"}
+          </span>
+          <div style="margin-top:6px">
+            ${x.cancelled
+              ? `<button class="iconBtn green" onclick="restoreCancelledRow(${x.id})">คืนงาน</button>`
+              : `<button class="iconBtn green" onclick="completeRow(${x.id})">สำเร็จงาน</button>
+                 <button class="iconBtn gray" onclick="cancelRow(${x.id})">ยกเลิกงาน</button>`
+            }
+            <button class="iconBtn blue" onclick="editRow(${x.id})">แก้ไข</button>
+            <button class="iconBtn redbtn" onclick="deleteRow(${x.id})">ลบ</button>
+          </div>
+        </li>
+      `;
+    }).join("");
+
+    html+=`
+      <tr class="groupRow">
+        <td class="center">${idx+1}</td>
+        <td colspan="4">
+          <div class="customerSummaryWrap">
+            <div class="customerNameBox">
+              <div class="small" style="color:#cbd5e1">ลูกค้า</div>
+              <div style="font-size:24px;font-weight:900">${customerName}</div>
+              <div class="small" style="color:#cbd5e1;margin-top:6px">รวม ${customerRows.length} รายการครบกำหนด</div>
+            </div>
+            <div class="customerMetric">
+              <div class="mLabel">จำนวนสั่งซื้อรวม</div>
+              <div class="mValue">${fmt(totalQty)}</div>
+              <div class="small">ตัน</div>
+            </div>
+            <div class="customerMetric">
+              <div class="mLabel">รวมรับ</div>
+              <div class="mValue">${fmt(totalReceived)}</div>
+              <div class="small">ตัน</div>
+            </div>
+            <div class="customerMetric">
+              <div class="mLabel">รวมค้างรับ</div>
+              <div class="mValue">${fmt(totalPending)}</div>
+              <div class="small">ตัน</div>
+            </div>
+            <div class="customerMetric">
+              <div class="mLabel">แผนรับคงเหลือหลังหักรับแล้ว</div>
+              <div class="mValue">${fmt(planRemaining)}</div>
+              <div class="small">ตัน</div>
+            </div>
+            <div class="customerMetric">
+              <div class="mLabel">ค้างรับสุทธิจากแผนรับน้ำมันลูกค้า</div>
+              <div class="mValue">${fmt(totalNet)}</div>
+              <div class="small">ตัน</div>
+            </div>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td></td>
+        <td class="customerDetailCell" colspan="2">
+          <b>วันครบกำหนด / รายการย่อยของ ${customerName}</b>
+          <ul class="dueList">${dueItems}</ul>
+        </td>
+        <td class="${overallCls}">${overallStatus}</td>
+        <td class="center">
+          <span class="small"><b>แผนรวม:</b> ${fmt(planTrips)} พ่วง / ${fmt(planTon)} ตัน</span><br><span class="small"><b>แผนคงเหลือหลังหักรับแล้ว:</b> ${fmt(planRemaining)} ตัน</span>${renderPlanDateSummary(customerName)}
+        </td>
+      </tr>
+    `;
+  });
+
+  tbody.innerHTML=html;
+  renderPlanDetails();
+}
+
+function clearForm(){
+  editId.value="";
+  customer.value="";
+  product.value="CPO/PKS";
+  customProduct.value="";
+  customProduct.style.display="none";
+  orderDate.value=todayStr();
+  dueType.value="date";
+  dueDate.value=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+  toggleDueType();
+  qty.value="";
+  received.value="";
+  pendingInput.value="0.00";
+  condition.value="CPO/PKS - PPO/LK/BWP/SO (ลูกค้ามาส่งเอง)";
+  customCondition.value="";
+  customCondition.style.display="none";
+}
+
+function saveRow(){
+  const row={
+    id:editId.value?Number(editId.value):Date.now(),
+    orderDate:orderDate.value,
+    dueDate:getDueValue(),
+    customer:customer.value.trim(),
+    product:getProductValue(),
+    qty:Number(qty.value||0),
+    received:Number(received.value||0),
+    condition:getConditionValue(),
+    cancelled: editId.value ? Boolean((rows.find(x=>x.id===Number(editId.value))||{}).cancelled) : false
+  };
+  if(!row.customer){alert("กรอกลูกค้า");return;}
+  if(editId.value){rows=rows.map(r=>r.id===row.id?row:r);}else{rows.push(row);}
+  if(!plans[row.customer]) plans[row.customer]=[];
+  saveAll(); clearForm(); render();
+}
+
+function editRow(id){
+  const r=rows.find(x=>x.id===id); if(!r)return;
+  editId.value=r.id;
+  orderDate.value=r.orderDate;
+  if(r.dueDate==="BL รอแจ้งตัดสต๊อกฝากที่ PKS"){dueType.value=r.dueDate; dueDate.value="";}else{dueType.value="date"; dueDate.value=r.dueDate;}
+  toggleDueType();
+  customer.value=r.customer;
+
+// แสดงแผนรับของลูกค้าที่กำลังแก้ไขให้อัตโนมัติ
+setTimeout(()=>{
+  updateCustomerSelect();
+  if(document.getElementById("planCustomer")){
+    planCustomer.value = r.customer;
+    renderPlanDetails();
+  }
+},0);
+
+  const defaultProducts=["CPO/PKS","CPO/EX","CPKO/PKS","CPKO/EX"];
+  if(defaultProducts.includes(r.product)){product.value=r.product; customProduct.value=""; customProduct.style.display="none";}
+  else{product.value="custom"; customProduct.value=r.product||""; customProduct.style.display="block";}
+
+  qty.value=r.qty;
+  received.value=r.received;
+
+  const defaultConditions=[
+    "CPO/PKS - PPO/LK/BWP/SO (ลูกค้ามาส่งเอง)",
+    "EX ลูกค้ารับสินค้าหน้าโรงงาน (ใช้รถ PC)",
+    "CPO/PKS - TIP/TP/PCP (ตัดสต๊อก PKS)"
+  ];
+  if(defaultConditions.includes(r.condition)){condition.value=r.condition; customCondition.value=""; customCondition.style.display="none";}
+  else{condition.value="custom"; customCondition.value=r.condition||""; customCondition.style.display="block";}
+  updatePendingInput();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function completeRow(id){
+  const r = rows.find(x=>x.id===id);
+  if(!r) return;
+  if(confirm("ยืนยันสำเร็จงาน / รับครบแล้ว ใช่หรือไม่?")){
+    rows = rows.map(x=>x.id===id ? {...x, received:Number(x.qty||0)} : x);
+    saveAll();
+    render();
+  }
+}
+
+function cancelRow(id){
+  const r = rows.find(x=>x.id===id);
+  if(!r) return;
+  if(confirm("ยืนยันยกเลิกงานนี้ใช่หรือไม่?\nรายการที่ยกเลิกจะไม่ถูกนำไปคำนวณ KPI และค้างรับ")){
+    rows = rows.map(x=>x.id===id ? {...x, cancelled:true} : x);
+    saveAll();
+    render();
+  }
+}
+
+function restoreCancelledRow(id){
+  const r = rows.find(x=>x.id===id);
+  if(!r) return;
+  if(confirm("ยืนยันคืนงานนี้กลับเข้าระบบคำนวณใช่หรือไม่?")){
+    rows = rows.map(x=>x.id===id ? {...x, cancelled:false} : x);
+    saveAll();
+    render();
+  }
+}
+
+function deleteRow(id){
+  if(confirm("ลบรายการนี้ใช่หรือไม่")){
+    rows=rows.filter(r=>r.id!==id);
+    saveAll(); render();
+  }
+}
+
+function backup(){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({rows,plans},null,2)],{type:"application/json"}));
+  a.download="backup-dashboard.json";
+  a.click();
+}
+
+function restore(e){
+  const file=e.target.files[0]; if(!file)return;
+  const rd=new FileReader();
+  rd.onload=ev=>{
+    try{
+      const j=JSON.parse(ev.target.result);
+      rows=j.rows||rows; plans=j.plans||plans;
+      normalizeData();
+      saveAll(); render();
+    }catch{alert("ไฟล์ไม่ถูกต้อง");}
+  };
+  rd.readAsText(file);
+}
+
+function exportExcel(){
+  if(!window.XLSX){alert("ต้องใช้อินเทอร์เน็ตสำหรับ Export Excel");return;}
+  const data=calculate().map((r,i)=>({
+    ลำดับ:i+1,
+    วันที่ซื้อ:r.orderDate,
+    ครบกำหนดส่งมอบ:r.dueDate,
+    บริษัทลูกค้า:r.customer,
+    ชนิดสินค้า:r.product,
+    จำนวนสั่งซื้อตัน:r.qty,
+    รับแล้วตัน:r.received,
+    ค้างรับตัน:r.pending,
+    ยอดรวมแผนรับลูกค้าพ่วง:r.planTrips,
+    ยอดรวมแผนรับลูกค้าตัน:r.planTon,
+    แผนรับคงเหลือหลังหักรับแล้วตัน:r.planRemaining,
+    ค้างรับสุทธิจากแผนรับน้ำมันลูกค้า:r.net,
+    วันคงเหลือ:r.remain,
+    สถานะแจ้งเตือน:r.status,
+    ประเภทเงื่อนไขรับสินค้า:r.condition
+  }));
+  const planRows=[];
+  Object.keys(plans).forEach(c=>{
+    (plans[c]||[]).forEach(p=>planRows.push({ลูกค้า:c, วันที่แผนรับ:p.date, จำนวนพ่วง:p.trips, คิดเป็นตัน:toNum(p.trips)*TON_PER_TRIP, รับแผนแล้วตัน:toNum(p.receivedTon), คงเหลือแผนตัน:Math.max((toNum(p.trips)*TON_PER_TRIP)-toNum(p.receivedTon),0), สถานะแผน:toNum(p.receivedTon)>0?"รับแล้ว":"ยังไม่รับ"}));
+  });
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),"ตารางรายละเอียด");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(planRows),"รายละเอียดแผนรับ");
+  XLSX.writeFile(wb,"ตารางติดตามสินค้าค้างรับ.xlsx");
+}
+
+planDate.value=todayStr();
+orderDate.value=todayStr();
+dueDate.value=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+toggleCustomCondition();
+toggleCustomProduct();
+toggleDueType();
+clearForm();
+initFirebase();
+</script>
+</body>
+</html>
